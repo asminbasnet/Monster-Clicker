@@ -1,0 +1,462 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Monster Clicker</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;900&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            touch-action: manipulation;
+            background: linear-gradient(245deg, #1e293b, #0f172a, #334155);
+            background-size: 600% 600%;
+            animation: gradient-animation 16s ease infinite;
+        }
+        @keyframes gradient-animation {
+            0% { background-position: 0% 50%; }
+            50% { background-position: 100% 50%; }
+            100% { background-position: 0% 50%; }
+        }
+        .panel {
+            background-color: rgba(15, 23, 42, 0.7);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(51, 65, 85, 0.7);
+            box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.37);
+        }
+        .health-bar-inner {
+            transition: width 0.2s ease-in-out;
+        }
+        .monster-container {
+            position: relative;
+            user-select: none;
+            -webkit-user-select: none;
+            cursor: pointer;
+        }
+        .damage-number {
+            position: absolute;
+            font-size: 1.5rem;
+            font-weight: bold;
+            color: white;
+            text-shadow: 0 0 5px black, 0 0 10px rgba(255,255,255,0.5);
+            pointer-events: none;
+            animation: float-up 1s ease-out forwards;
+        }
+        .crit-damage-number {
+            font-size: 2.5rem;
+            color: #facc15;
+            font-weight: 900;
+            text-shadow: 0 0 5px black, 0 0 10px #facc15;
+            animation: float-up-crit 1s ease-out forwards;
+        }
+        @keyframes float-up {
+            from { opacity: 1; transform: translateY(0); }
+            to { opacity: 0; transform: translateY(-70px); }
+        }
+        @keyframes float-up-crit {
+            from { opacity: 1; transform: translateY(0) scale(1); }
+            50% { transform: translateY(-50px) scale(1.3); }
+            to { opacity: 0; transform: translateY(-90px) scale(1.1); }
+        }
+        .shake { animation: shake 0.3s cubic-bezier(.36,.07,.19,.97) both; }
+        @keyframes shake {
+          10%, 90% { transform: translate3d(-1px, 0, 0); }
+          20%, 80% { transform: translate3d(2px, 0, 0); }
+          30%, 50%, 70% { transform: translate3d(-4px, 0, 0); }
+          40%, 60% { transform: translate3d(4px, 0, 0); }
+        }
+        .upgrade-button {
+            transition: all 0.2s ease;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.3);
+        }
+        .upgrade-button:hover:not(:disabled) {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 12px rgba(0,0,0,0.4);
+        }
+        .upgrade-button:active:not(:disabled) {
+            transform: translateY(1px);
+            box-shadow: 0 2px 4px rgba(0,0,0,0.3);
+        }
+        .upgrade-button:disabled {
+            cursor: not-allowed;
+            filter: grayscale(80%) brightness(0.7);
+        }
+        .icon {
+            width: 1em;
+            height: 1em;
+            display: inline-block;
+            vertical-align: -0.125em;
+        }
+        .monster-death { animation: monster-death 0.5s ease-out forwards; }
+        @keyframes monster-death {
+            from { opacity: 1; transform: scale(1) rotate(0deg); }
+            to { opacity: 0; transform: scale(0.5) rotate(20deg); }
+        }
+        .monster-spawn { animation: monster-spawn 0.4s ease-out forwards; }
+        @keyframes monster-spawn {
+            from { opacity: 0; transform: scale(0.7); }
+            to { opacity: 1; transform: scale(1); }
+        }
+    </style>
+</head>
+<body class="bg-slate-900 text-white flex items-center justify-center min-h-screen p-4">
+
+    <div id="game-container" class="w-full max-w-2xl mx-auto space-y-6">
+
+        <!-- Game Area -->
+        <div class="panel p-6 rounded-2xl text-center">
+            <h2 id="monster-name" class="text-3xl font-bold text-cyan-400 mb-2"></h2>
+            <p class="text-sm text-slate-400 mb-4">Level <span id="monster-level">1</span></p>
+
+            <!-- Health Bar -->
+            <div class="bg-slate-700 rounded-full h-8 w-full border-2 border-slate-600 overflow-hidden mb-6 shadow-inner">
+                <div id="health-bar-inner" class="bg-gradient-to-r from-red-500 to-red-700 h-full rounded-full flex items-center justify-center">
+                    <span id="health-text" class="font-bold text-sm text-shadow"></span>
+                </div>
+            </div>
+
+            <!-- Monster -->
+            <div id="monster-container" class="monster-container h-64 flex items-center justify-center">
+                 <!-- Damage numbers will be injected here -->
+                <div id="monster-sprite" class="w-48 h-48 transition-transform duration-100 ease-in-out active:scale-95">
+                    <!-- SVG for the monster -->
+                    <svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg">
+                        <path id="monster-body" fill="#4ade80" d="M88.3,67.7c-5.8,11-16.9,19.2-30.2,22.2c-2.4,0.5-4.9,0.8-7.5,0.8c-15.1,0-28.5-7.1-36.9-18.1 c-2.4-3.1-4.4-6.6-5.8-10.3c-1-2.6-1.7-5.3-2.2-8.1C2,42.5,12.5,23.8,29.9,15.1c5.2-2.6,10.8-4,16.7-4.1c16.3-0.4,31.2,8.6,39,22.2 c2.8,4.9,4.4,10.3,4.7,15.9C90.7,56,90,61.9,88.3,67.7z"/>
+                        <path id="monster-horns" fill="#a8a29e" d="M29.9,15.1c-2.3-3.6-4-7.7-4.9-12.1c1.6,0.1,3.2,0.3,4.8,0.6C38.2,5.5,45.1,9.5,50,15c1.2,1.3,2.3,2.7,3.4,4.2 c-0.8-1-1.6-1.9-2.5-2.8c-5.8-5.8-13.9-9-22.5-8.8C28.1,7.6,27.8,7.6,27.5,7.7c0.8,3.4,2.2,6.5,4.1,9.3L29.9,15.1z M70.1,37.3 c-1.5-4.2-3.6-8-6.2-11.4c-4-5.2-9.4-9.1-15.6-11c-1.3-0.4-2.6-0.7-3.9-1c0.3,1.6,0.4,3.2,0.4,4.9c0,5.3-1.6,10.4-4.3,14.8 c-0.9,1.4-1.9,2.8-2.9,4.1c1.2-1.8,2.5-3.5,3.9-5.1c4.5-5.1,10.9-8.1,17.8-7.9c0.4,0,0.7,0,1.1,0.1c4.6,0.4,8.9,2.4,12.3,5.6 C70,33.5,70.1,35.4,70.1,37.3z"/>
+                        <circle cx="38" cy="45" r="7" fill="white"/>
+                        <circle cx="39" cy="47" r="2.5" fill="black"/>
+                        <circle cx="62" cy="45" r="7" fill="white"/>
+                        <circle cx="63" cy="47" r="2.5" fill="black"/>
+                        <path d="M40 70 Q50 65 60 70" stroke="black" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+                    </svg>
+                </div>
+            </div>
+        </div>
+
+        <!-- Player Stats -->
+        <div class="panel p-4 rounded-2xl flex justify-around items-center text-center">
+            <div>
+                <p class="text-slate-400 text-sm flex items-center justify-center gap-1.5">
+                    <svg class="icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm1-11a1 1 0 10-2 0v2H7a1 1 0 100 2h2v2a1 1 0 102 0v-2h2a1 1 0 100-2h-2V7z" clip-rule="evenodd" /></svg>
+                    GOLD
+                </p>
+                <p id="gold-display" class="text-2xl font-bold text-yellow-400">0</p>
+            </div>
+            <div>
+                <p class="text-slate-400 text-sm flex items-center justify-center gap-1.5">
+                    <svg class="icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor"><path d="M10.362 3.293c.576 0 .948.672.633 1.149l-3.358 5.402a.75.75 0 00.633 1.15h2.164a.75.75 0 01.605 1.176l-4.072 6.516a.75.75 0 01-1.238-.728l1.41-5.922a.75.75 0 00-.594-.88l-2.434-.567a.75.75 0 01-.433-1.32l7.262-4.996a.75.75 0 01.888.02z" /></svg>
+                    DMG
+                </p>
+                <p id="click-damage-display" class="text-2xl font-bold text-green-400">1</p>
+            </div>
+            <div>
+                <p class="text-slate-400 text-sm flex items-center justify-center gap-1.5">
+                    <svg class="icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor"><path d="M12.232 4.232a2.5 2.5 0 013.536 3.536l-1.225 1.224a.75.75 0 001.061 1.06l1.224-1.224a4 4 0 00-5.656-5.656l-3 3a4 4 0 00.225 5.865.75.75 0 00.977-1.138 2.5 2.5 0 01-.142-3.665l3-3z" /><path d="M8.603 16.117a2.5 2.5 0 01-3.535-3.535l1.225-1.225a.75.75 0 00-1.061-1.06l-1.224 1.224a4 4 0 005.656 5.656l3-3a4 4 0 00-.225-5.865.75.75 0 00-.977 1.138 2.5 2.5 0 01.142 3.665l-3 3z" /></svg>
+                    DPS
+                </p>
+                <p id="dps-display" class="text-2xl font-bold text-blue-400">0</p>
+            </div>
+            <div>
+                <p class="text-slate-400 text-sm flex items-center justify-center gap-1.5">
+                    <svg class="icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M8.257 3.099a.75.75 0 01.225 1.03l-.064.078-1.684 1.684a.75.75 0 01-1.06 0l-.884-.883a.75.75 0 011.06-1.06l.354.353L8.257 3.1zM11.91 4.22a.75.75 0 011.06 0l3.25 3.25a.75.75 0 010 1.06l-4.25 4.25a.75.75 0 01-1.06-1.06L14.38 8 11.91 5.53a.75.75 0 010-1.061z" clip-rule="evenodd" /><path d="M5.53 11.91a.75.75 0 010 1.06l-3.25 3.25a.75.75 0 01-1.06 0l-.884-.884a.75.75 0 011.06-1.06l.354.353L5.53 11.91zm1.12-1.122a.75.75 0 011.06 0L12 15.038l2.47-2.47a.75.75 0 011.06 1.06l-3.25 3.25a.75.75 0 01-1.06 0L8 13.09l-1.72 1.72a.75.75 0 01-1.06-1.06l2.47-2.47z" /></svg>
+                    CRIT
+                </p>
+                <p id="crit-chance-display" class="text-2xl font-bold text-red-400">5%</p>
+            </div>
+        </div>
+
+        <!-- Upgrades -->
+        <div id="upgrades-container" class="panel p-4 rounded-2xl grid grid-cols-1 md:grid-cols-3 gap-4">
+            <!-- Upgrade Click Damage -->
+            <div class="bg-slate-800/50 p-4 rounded-lg flex flex-col justify-between">
+                <div>
+                    <h3 class="font-bold text-lg">Sharpen Sword</h3>
+                    <p class="text-sm text-slate-300 mb-2">Increases your click damage.</p>
+                    <p class="text-sm text-slate-400">Level <span id="click-upgrade-level">1</span></p>
+                </div>
+                <button id="buy-click-upgrade" class="upgrade-button mt-4 w-full bg-gradient-to-r from-green-500 to-emerald-600 text-white font-bold py-2 px-4 rounded-lg">
+                    Cost: <span id="click-upgrade-cost">10</span>
+                </button>
+            </div>
+
+            <!-- Upgrade DPS -->
+            <div class="bg-slate-800/50 p-4 rounded-lg flex flex-col justify-between">
+                <div>
+                    <h3 class="font-bold text-lg">Hire Ally</h3>
+                    <p class="text-sm text-slate-300 mb-2">Hires an ally to deal damage automatically.</p>
+                    <p class="text-sm text-slate-400">Level <span id="dps-upgrade-level">0</span></p>
+                </div>
+                <button id="buy-dps-upgrade" class="upgrade-button mt-4 w-full bg-gradient-to-r from-blue-500 to-indigo-600 text-white font-bold py-2 px-4 rounded-lg">
+                    Cost: <span id="dps-upgrade-cost">25</span>
+                </button>
+            </div>
+            
+            <!-- Upgrade Crit Chance -->
+            <div class="bg-slate-800/50 p-4 rounded-lg flex flex-col justify-between">
+                <div>
+                    <h3 class="font-bold text-lg">Deadly Strikes</h3>
+                    <p class="text-sm text-slate-300 mb-2">Increases critical hit chance.</p>
+                    <p class="text-sm text-slate-400">Level <span id="crit-upgrade-level">0</span></p>
+                </div>
+                <button id="buy-crit-upgrade" class="upgrade-button mt-4 w-full bg-gradient-to-r from-red-500 to-rose-600 text-white font-bold py-2 px-4 rounded-lg">
+                    Cost: <span id="crit-upgrade-cost">100</span>
+                </button>
+            </div>
+        </div>
+        
+        <!-- Reset Button -->
+        <div class="text-center">
+            <button id="reset-button" class="text-xs text-slate-500 hover:text-red-400 transition-colors">Reset Progress</button>
+        </div>
+    </div>
+
+
+    <script>
+        // DOM Elements
+        const monsterNameEl = document.getElementById('monster-name');
+        const monsterLevelEl = document.getElementById('monster-level');
+        const healthBarInnerEl = document.getElementById('health-bar-inner');
+        const healthTextEl = document.getElementById('health-text');
+        const monsterContainerEl = document.getElementById('monster-container');
+        const monsterSpriteEl = document.getElementById('monster-sprite');
+
+        const goldDisplayEl = document.getElementById('gold-display');
+        const clickDamageDisplayEl = document.getElementById('click-damage-display');
+        const dpsDisplayEl = document.getElementById('dps-display');
+        const critChanceDisplayEl = document.getElementById('crit-chance-display');
+
+        const buyClickUpgradeBtn = document.getElementById('buy-click-upgrade');
+        const clickUpgradeLevelEl = document.getElementById('click-upgrade-level');
+        const clickUpgradeCostEl = document.getElementById('click-upgrade-cost');
+        
+        const buyDpsUpgradeBtn = document.getElementById('buy-dps-upgrade');
+        const dpsUpgradeLevelEl = document.getElementById('dps-upgrade-level');
+        const dpsUpgradeCostEl = document.getElementById('dps-upgrade-cost');
+        
+        const buyCritUpgradeBtn = document.getElementById('buy-crit-upgrade');
+        const critUpgradeLevelEl = document.getElementById('crit-upgrade-level');
+        const critUpgradeCostEl = document.getElementById('crit-upgrade-cost');
+        
+        const resetButton = document.getElementById('reset-button');
+
+        // Monster Data
+        const monsterNames = ["Grokk", "Slitherfang", "Gloomfang", "Boulderfist", "Pyreheart", "Voidhowler", "Cryptfang", "Frosthorn", "Aquagon", "Dreadwing"];
+        const monsterColors = ["#4ade80", "#f87171", "#fb923c", "#38bdf8", "#a78bfa", "#f472b6", "#fbbf24", "#a3e635", "#2dd4bf", "#60a5fa"];
+
+        // Game State
+        let state = {
+            gold: 0,
+            clickDamage: 1,
+            dps: 0,
+            critChance: 0.05,
+            critMultiplier: 2,
+            monster: {
+                level: 1,
+                maxHealth: 10,
+                currentHealth: 10,
+                name: monsterNames[0],
+                goldDrop: 5,
+            },
+            upgrades: {
+                click: { level: 1, cost: 10, baseDamage: 1, costMultiplier: 1.15 },
+                dps: { level: 0, cost: 25, baseDps: 1, costMultiplier: 1.25 },
+                crit: { level: 0, cost: 100, baseChance: 0.01, costMultiplier: 1.5 }
+            }
+        };
+
+        let isMonsterDefeated = false;
+
+        // --- Save/Load System ---
+        function saveState() {
+            localStorage.setItem('monsterClickerSave', JSON.stringify(state));
+        }
+
+        function loadState() {
+            const savedState = localStorage.getItem('monsterClickerSave');
+            if (savedState) {
+                const loadedState = JSON.parse(savedState);
+                Object.assign(state, loadedState);
+            }
+        }
+        
+        function resetState() {
+            // Using a custom modal instead of confirm() for better styling and compatibility
+            const confirmed = window.confirm("Are you sure you want to reset all your progress? This cannot be undone.");
+            if (confirmed) {
+                localStorage.removeItem('monsterClickerSave');
+                window.location.reload();
+            }
+        }
+
+        // --- Core Functions ---
+        function formatNumber(num) {
+            if (num < 1000) return num.toFixed(0);
+            if (num < 1000000) return (num / 1000).toFixed(1) + 'K';
+            if (num < 1000000000) return (num / 1000000).toFixed(1) + 'M';
+            return (num / 1000000000).toFixed(1) + 'B';
+        }
+        
+        function updateUI() {
+            // Monster
+            monsterNameEl.textContent = state.monster.name;
+            monsterLevelEl.textContent = state.monster.level;
+            const healthPercentage = (state.monster.currentHealth / state.monster.maxHealth) * 100;
+            healthBarInnerEl.style.width = `${healthPercentage}%`;
+            healthTextEl.textContent = `${formatNumber(state.monster.currentHealth)} / ${formatNumber(state.monster.maxHealth)}`;
+
+            // Player Stats
+            goldDisplayEl.textContent = formatNumber(state.gold);
+            clickDamageDisplayEl.textContent = formatNumber(state.clickDamage);
+            dpsDisplayEl.textContent = formatNumber(state.dps);
+            critChanceDisplayEl.textContent = `${(state.critChance * 100).toFixed(0)}%`;
+
+            // Upgrades
+            clickUpgradeLevelEl.textContent = state.upgrades.click.level;
+            clickUpgradeCostEl.textContent = formatNumber(state.upgrades.click.cost);
+            buyClickUpgradeBtn.disabled = state.gold < state.upgrades.click.cost;
+
+            dpsUpgradeLevelEl.textContent = state.upgrades.dps.level;
+            dpsUpgradeCostEl.textContent = formatNumber(state.upgrades.dps.cost);
+            buyDpsUpgradeBtn.disabled = state.gold < state.upgrades.dps.cost;
+            
+            critUpgradeLevelEl.textContent = state.upgrades.crit.level;
+            critUpgradeCostEl.textContent = formatNumber(state.upgrades.crit.cost);
+            buyCritUpgradeBtn.disabled = state.gold < state.upgrades.crit.cost;
+        }
+
+        function dealDamage(amount, event, isClick = false) {
+            if (isMonsterDefeated) return;
+            state.monster.currentHealth -= amount;
+
+            if (isClick && event) {
+                let isCritical = false;
+                if (Math.random() < state.critChance) {
+                    const critDamage = amount * (state.critMultiplier - 1);
+                    state.monster.currentHealth -= critDamage;
+                    amount += critDamage;
+                    isCritical = true;
+                }
+                createDamageNumber(amount, event, isCritical);
+            }
+            
+            if (state.monster.currentHealth <= 0) {
+                state.monster.currentHealth = 0;
+                if (!isMonsterDefeated) {
+                    defeatMonster();
+                }
+            }
+            updateUI();
+        }
+
+        function createDamageNumber(amount, event, isCrit = false) {
+            const damageEl = document.createElement('span');
+            damageEl.className = isCrit ? 'damage-number crit-damage-number' : 'damage-number';
+            damageEl.textContent = `-${formatNumber(amount)}`;
+            
+            const rect = monsterContainerEl.getBoundingClientRect();
+            const x = event.clientX - rect.left + (Math.random() * 40 - 20);
+            const y = event.clientY - rect.top - 20 + (Math.random() * 20 - 10);
+            
+            damageEl.style.left = `${x}px`;
+            damageEl.style.top = `${y}px`;
+
+            monsterContainerEl.appendChild(damageEl);
+            setTimeout(() => damageEl.remove(), 1000);
+        }
+
+        function handleMonsterClick(event) {
+            dealDamage(state.clickDamage, event, true);
+            monsterSpriteEl.classList.add('shake');
+            setTimeout(() => monsterSpriteEl.classList.remove('shake'), 300);
+        }
+
+        function defeatMonster() {
+            isMonsterDefeated = true;
+            monsterSpriteEl.classList.add('monster-death');
+
+            setTimeout(() => {
+                state.gold += state.monster.goldDrop;
+                state.monster.level++;
+                
+                const nameIndex = (state.monster.level - 1) % monsterNames.length;
+                state.monster.name = monsterNames[nameIndex];
+                
+                state.monster.maxHealth = Math.floor(10 * Math.pow(1.2, state.monster.level - 1));
+                state.monster.currentHealth = state.monster.maxHealth;
+                state.monster.goldDrop = Math.floor(5 * Math.pow(1.1, state.monster.level - 1));
+                
+                const colorIndex = (state.monster.level - 1) % monsterColors.length;
+                document.getElementById('monster-body').style.fill = monsterColors[colorIndex];
+                
+                monsterSpriteEl.classList.remove('monster-death');
+                monsterSpriteEl.classList.add('monster-spawn');
+                updateUI();
+
+                setTimeout(() => {
+                    monsterSpriteEl.classList.remove('monster-spawn');
+                    isMonsterDefeated = false;
+                }, 400);
+
+            }, 500);
+        }
+
+        // --- Upgrade Functions ---
+        function buyClickUpgrade() {
+            const upgrade = state.upgrades.click;
+            if (state.gold >= upgrade.cost) {
+                state.gold -= upgrade.cost;
+                upgrade.level++;
+                upgrade.cost = Math.floor(upgrade.cost * upgrade.costMultiplier);
+                state.clickDamage = Math.floor(upgrade.baseDamage * Math.pow(1.1, upgrade.level - 1));
+                updateUI();
+            }
+        }
+
+        function buyDpsUpgrade() {
+            const upgrade = state.upgrades.dps;
+            if (state.gold >= upgrade.cost) {
+                state.gold -= upgrade.cost;
+                upgrade.level++;
+                upgrade.cost = Math.floor(upgrade.cost * upgrade.costMultiplier);
+                state.dps = Math.floor(upgrade.baseDps * Math.pow(1.2, upgrade.level - 1));
+                updateUI();
+            }
+        }
+        
+        function buyCritUpgrade() {
+            const upgrade = state.upgrades.crit;
+            if (state.gold >= upgrade.cost) {
+                state.gold -= upgrade.cost;
+                upgrade.level++;
+                upgrade.cost = Math.floor(upgrade.cost * upgrade.costMultiplier);
+                state.critChance = Math.min(0.05 + upgrade.level * upgrade.baseChance, 1); // Cap at 100%
+                updateUI();
+            }
+        }
+
+        // --- Game Loops ---
+        setInterval(() => {
+            if (state.dps > 0) {
+                dealDamage(state.dps / 4);
+            }
+        }, 250);
+        
+        setInterval(saveState, 5000); // Autosave
+
+        // Event Listeners
+        monsterContainerEl.addEventListener('click', handleMonsterClick);
+        buyClickUpgradeBtn.addEventListener('click', buyClickUpgrade);
+        buyDpsUpgradeBtn.addEventListener('click', buyDpsUpgrade);
+        buyCritUpgradeBtn.addEventListener('click', buyCritUpgrade);
+        resetButton.addEventListener('click', resetState);
+
+        // Initial setup
+        window.onload = () => {
+            loadState();
+            updateUI();
+        };
+    </script>
+</body>
+</html>
+
